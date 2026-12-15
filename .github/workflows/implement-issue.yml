@@ -1,0 +1,69 @@
+# Assesses a new issue and, when a maintainer asks, fixes it as a pull request, ready for
+# review, by the shared workflow of menil/issue-and-pr-agent-actions (called by @v1, the
+# latest 1.x release). Read "Issue implementation" in that repository's README first. It
+# needs the repository setting "Allow GitHub Actions to create and approve pull requests",
+# it uses the Claude subscription token, and the model only ever runs the commands below.
+#
+# A new issue by an owner, member or collaborator is assessed (a model says whether it is
+# real) and stops there. A fix is attempted when someone with write access applies the
+# ready-to-implement label. Set the repository variable AGENT_AUTO to 'true' to go straight
+# to the fix, or to 'off' to stop the automatic assessment. The no-agent label keeps the
+# agent off an issue.
+#
+# This repository has lint and format checks but no tests, and the agent only changes code
+# once a check fails for the reason the issue gives, so many issues will end needs-human.
+# The checks on a pull request the agent opens wait for someone to click "Approve and run".
+name: Implement issue
+
+on:
+  issues:
+    types: [opened, labeled]
+
+# Nothing by default; the one job below asks for what the jobs it calls need between them.
+permissions: {}
+
+# One run per issue, queued and never cancelled halfway.
+concurrency:
+  group: implement-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    # The most the called jobs need between them. Each of them asks for less, and none asks
+    # for `workflows`.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: menil/issue-and-pr-agent-actions/.github/workflows/implement.yml@v1
+    with:
+      # Repository variables, both optional. AGENT_AUTO: unset only assesses new trusted
+      # issues, 'true' also fixes them, 'off' does neither. AGENT_DAILY_CAP: the most
+      # assessments in 24 hours; unset means 5 and 0 pauses everything.
+      agent_auto: ${{ vars.AGENT_AUTO }}
+      daily_cap: ${{ vars.AGENT_DAILY_CAP }}
+      # The tools come from shell.nix.
+      install_nix: true
+      assess_command_tools: "Bash(nix-shell --run 'just validate')"
+      fix_command_tools: "Bash(nix-shell --run 'just lint'),Bash(nix-shell --run 'just check-format'),Bash(nix-shell --run 'just format'),Bash(nix-shell --run 'just validate')"
+      repository_notes: |
+        These are personal dotfiles, a Home Manager configuration built with Nix flakes.
+        The files in src/home/ are what ends up in the user's home directory, the modules
+        are in modules/ and bootstrap.sh sets up a new machine. src/agents is a private
+        submodule that is not checked out here: the flake falls back to the files in src/.
+        There are no tests. Run the checks with `nix-shell --run 'just validate'`, exactly
+        like that. You cannot apply the configuration, so do not claim that it works on a
+        machine.
+      fix_repository_notes: |
+        These are personal dotfiles, a Home Manager configuration built with Nix flakes.
+        The files in src/home/ are what ends up in the user's home directory, the modules
+        are in modules/ and bootstrap.sh sets up a new machine. src/agents is a private
+        submodule that is not checked out here: leave it alone. There are no tests. Format
+        with `nix-shell --run 'just format'` and run the checks with
+        `nix-shell --run 'just validate'`, exactly like that. These files run on the
+        user's own machine, so keep a change small and say in the description what it does
+        and what could not be checked. You cannot apply the configuration, so do not claim
+        that it works on a machine.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
