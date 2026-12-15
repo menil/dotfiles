@@ -152,7 +152,9 @@ done
 export NVM_DIR="$HOME/.nvm"
 mkdir -p "$NVM_DIR"
 if [ -s "$HOME/.local/share/nvm-sh/nvm.sh" ]; then
-  . "$HOME/.local/share/nvm-sh/nvm.sh"
+  # --no-use: the global Node comes from Nix, so an nvm default must not override
+  # it in new shells. Run `nvm use` in projects that need another version.
+  . "$HOME/.local/share/nvm-sh/nvm.sh" --no-use
   [ -s "$HOME/.local/share/nvm-sh/bash_completion" ] && . "$HOME/.local/share/nvm-sh/bash_completion"
 fi
 
